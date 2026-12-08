@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>RLC Lab 3D — เรียนรู้อุปกรณ์อิเล็กทรอนิกส์</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <div class="logo">RLC</div>
+        <div>
+          <strong>RLC Lab <span style="color: var(--aqua)">3D</span></strong
+          ><small>ห้องเรียนอิเล็กทรอนิกส์แบบอินเทอร์แอ็กทีฟ</small>
+        </div>
+      </div>
+      <div class="top-actions">
+        <a class="help-btn back-home-btn" href="../index.html">⬅ กลับหน้าหลัก</a>
+        <button class="help-btn" id="resetAll">↺ เริ่มต้นใหม่</button>
+        <div class="pill">● INTERACTIVE LEARNING</div>
+      </div>
+    </header>
+    <main class="shell">
+      <div class="hero">
+        <div>
+          <h1>จับดู หมุนเล่น เปลี่ยนค่า แล้วเข้าใจ</h1>
+          <p>
+            เรียนรู้ Resistor · Inductor · Capacitor ทั้งแบบขาเสียบ (THT)
+            และติดผิว (SMD) ด้วยโมเดล 3D พร้อมฝึกอ่านรหัสจริง
+          </p>
+        </div>
+        <div class="hero-stat">
+          <div class="stat"><b id="totalTypes">–</b>รูปแบบ</div>
+          <div class="stat"><b>3</b>หมวดอุปกรณ์</div>
+          <div class="stat"><b>100%</b>ทำงานออฟไลน์</div>
+        </div>
+      </div>
+      <div class="tabs" id="catTabs">
+        <button class="tab active" data-cat="R">
+          R — ตัวต้านทาน <span>RESISTOR</span></button
+        ><button class="tab l" data-cat="L">
+          L — ตัวเหนี่ยวนำ <span>INDUCTOR</span></button
+        ><button class="tab c" data-cat="C">
+          C — ตัวเก็บประจุ <span>CAPACITOR</span>
+        </button>
+      </div>
+      <div class="layout">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>เลือกชนิดและตัวถัง</h2>
+            <span class="muted mini" id="countLabel"></span>
+          </div>
+          <div class="searchbox">
+            <span>⌕</span
+            ><input
+              id="search"
+              placeholder="ค้นหา เช่น 0603, axial, film"
+              autocomplete="off"
+            />
+          </div>
+          <div class="filters" id="filters">
+            <button class="filter active" data-filter="ALL">ทั้งหมด</button
+            ><button class="filter" data-filter="THT">Through-hole</button
+            ><button class="filter" data-filter="SMD">SMD</button>
+          </div>
+          <div class="catalog" id="catalog"></div>
+        </section>
+        <section class="panel stage-panel">
+          <div class="stage-header">
+            <div>
+              <div class="eyebrow" id="devicePath">RESISTOR / THROUGH-HOLE</div>
+              <h2 id="partName">ตัวต้านทานแบบแกน</h2>
+              <p id="partDesc">ตัวต้านทานทั่วไปสำหรับงานวงจรพื้นฐาน</p>
+            </div>
+            <div class="value-chip" id="currentValue">4.7 kΩ</div>
+          </div>
+          <div class="canvas-wrap">
+            <div class="canvas-grid"></div>
+            <canvas
+              id="view"
+              aria-label="โมเดลอุปกรณ์แบบสามมิติ หมุนได้ด้วยการลากและซูมด้วยล้อเมาส์"
+            ></canvas>
+            <div class="view-badge">THREE.JS · INTERACTIVE</div>
+            <div class="canvas-help">
+              ลากเพื่อหมุน 360° · เลื่อนล้อ/บีบนิ้วเพื่อซูม
+            </div>
+          </div>
+          <div class="stage-controls">
+            <button class="iconbtn" id="left" title="หมุนซ้าย">↶</button
+            ><button class="iconbtn" id="right" title="หมุนขวา">↷</button
+            ><button class="iconbtn" id="zoomIn" title="ซูมเข้า">＋</button
+            ><button class="iconbtn" id="zoomOut" title="ซูมออก">－</button
+            ><button class="iconbtn" id="resetView" title="รีเซ็ตมุมมอง">
+              ⌖</button
+            ><button class="iconbtn" id="autoRotate" title="หมุนอัตโนมัติ">
+              ▶ หมุนอัตโนมัติ
+            </button>
+          </div>
+          <div class="properties">
+            <div class="section-title">ทดลองเปลี่ยนค่าอุปกรณ์</div>
+            <div class="control-row">
+              <div class="field">
+                <label for="numberValue">ค่าที่ต้องการ</label
+                ><input
+                  id="numberValue"
+                  type="number"
+                  value="4.7"
+                  min="0"
+                  step="any"
+                />
+              </div>
+              <div class="field" style="max-width: 110px">
+                <label for="unitValue">หน่วย</label
+                ><select id="unitValue"></select>
+              </div>
+              <div class="field" style="max-width: 110px">
+                <label for="extraOption" id="extraLabel">แถบสี</label
+                ><select id="extraOption"></select>
+              </div>
+            </div>
+            <div class="options" id="presets"></div>
+            <div class="reference" id="referenceBox">
+              <div class="heading">ผลการถอดรหัสบนอุปกรณ์</div>
+              <div class="bands" id="bandSwatches"></div>
+              <div class="ref-line" id="explain"></div>
+            </div>
+            <div id="warnBox" class="warning" style="display: none"></div>
+          </div>
+        </section>
+        <aside class="panel right">
+          <div class="card-section">
+            <div class="eyebrow">READ THE MARKING</div>
+            <h2>อ่านค่าอย่างไร?</h2>
+            <div class="big-code" id="bigCode">🟤 🟡 🔴 🟡</div>
+            <p class="hint" id="codeSubtitle"></p>
+          </div>
+          <div class="card-section">
+            <h3>แกะรหัสทีละขั้น</h3>
+            <div class="step-list" id="steps"></div>
+          </div>
+          <div class="card-section">
+            <h3>ทดสอบความเข้าใจ</h3>
+            <p class="hint">
+              สุ่มโจทย์ 10 ข้อ ครอบคลุมแถบสีตัวต้านทาน รหัส SMD
+              และรหัสค่าคาปาซิเตอร์/อินดักเตอร์
+            </p>
+            <button class="quiz-btn" id="startQuiz">
+              ✦ เริ่มแบบฝึกหัด 10 ข้อ
+            </button>
+            <div class="tips">
+              <span class="tip">✓ ตอบพร้อมเฉลย</span
+              ><span class="tip">✓ คะแนนทันที</span
+              ><span class="tip">✓ ใช้ได้ในห้องเรียน</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+      <div class="lower">
+        <section class="panel">
+          <h2>🎓 สัญลักษณ์และสิ่งที่ควรรู้</h2>
+          <p id="lessonSummary">
+            R จำกัดกระแสและแบ่งแรงดัน ค่าเป็นโอห์ม (Ω)
+            อ่านค่าผ่านแถบสีหรือเลขบนตัวถัง
+            โดยรหัสที่ใช้จริงขึ้นกับผู้ผลิตและขนาดตัวถัง
+          </p>
+          <div class="legend" id="legend"></div>
+        </section>
+        <section class="panel">
+          <h2>🔍 ข้อสังเกตเมื่อเจออุปกรณ์จริง</h2>
+          <p id="realworld">
+            อุปกรณ์ SMD ขนาดเล็กหลายรุ่นไม่มีข้อความบนตัวถัง โปรดอ้างอิง
+            BOM/part number และ datasheet ก่อนสรุปชนิดหรือค่า
+          </p>
+          <p class="quick-help">
+            ตัวถัง 3D เป็นโมเดลเพื่อการเรียนรู้ สัดส่วนโดยประมาณ
+            ไม่ใช่โมเดลขนาดมาตรฐานสำหรับออกแบบ PCB
+            หรือใช้ตรวจสอบคุณลักษณะทางไฟฟ้า
+          </p>
+        </section>
+      </div>
+      <div class="footer">
+        แหล่งอ้างอิงเกี่ยวกับการอ่านรหัสตัวต้านทาน:
+        <a
+          href="https://www.vishay.com/docs/49411/resistor_color_code_calculator.pdf"
+          target="_blank"
+          rel="noopener"
+          >Vishay Color Code</a
+        >
+        ·
+        <a
+          href="https://www.vishay.com/docs/20020/smdmark.pdf"
+          target="_blank"
+          rel="noopener"
+          >Vishay SMD Marking</a
+        >
+        • รหัสตัวเก็บประจุและตัวเหนี่ยวนำแตกต่างตามชนิด/ผู้ผลิต ต้องตรวจสอบ
+        datasheet ของชิ้นงานจริง<br>
+        <a href="./assets/models/source/LIBRARY-ATTRIBUTION.md" target="_blank" rel="noopener">STEP Trimmer / SIP8 / 07HCP / Capacitors จาก KiCad 10</a> ·
+          โมเดล Bourns PTV09A: <a href="https://gitlab.com/kicad/libraries/kicad-packages3D/-/merge_requests/1330" target="_blank" rel="noopener">Devrin Talen</a> ·
+        <a href="./assets/models/source/LIBRARY-ATTRIBUTION.md" target="_blank" rel="noopener">ใบอนุญาตโมเดล KiCad</a>
+      </div>
+    </main>
+    <div
+      class="modal"
+      id="quizModal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="แบบฝึกหัดอ่านค่าอุปกรณ์"
+    >
+      <div class="quiz">
+        <div class="eyebrow" id="quizMeta">QUIZ • 1 / 10</div>
+        <h2 id="quizTitle">ฝึกอ่านรหัสอุปกรณ์</h2>
+        <div class="q" id="question"></div>
+        <div class="answers" id="answers"></div>
+        <div class="answer-feedback" id="feedback"></div>
+        <div class="quiz-actions">
+          <button id="closeQuiz">ปิด</button
+          ><button class="primary" id="nextQuiz" disabled>ข้อต่อไป →</button>
+        </div>
+      </div>
+    </div>
+    <script src="./src/data/catalog.js"></script>
+    <script src="./src/state.js"></script>
+    <script src="./src/markings.js"></script>
+    <script src="./src/app.js"></script>
+    <script src="./vendor/three.bundle.js"></script>
+    <script src="./assets/models/rotary-ptv09a.js"></script>
+    <script src="./assets/models/trimmer-3296w.js"></script>
+    <script src="./assets/models/network-sip8.js"></script>
+    <script src="./assets/models/inductor-07hcp.js"></script>
+    <script src="./assets/models/capacitor-tantalum.js"></script>
+    <script src="./assets/models/capacitor-aluminum.js"></script>
+    <script src="./assets/models/capacitor-disc.js"></script>
+    <script src="./assets/models/capacitor-axial.js"></script>
+    <script src="./src/renderer.js"></script>
+    <script src="./src/quiz.js"></script>
+    <script src="./src/main.js"></script>
+  </body>
+</html>
