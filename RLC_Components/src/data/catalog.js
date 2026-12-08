@@ -428,10 +428,10 @@ const catalog = [
     cat: "C",
     mount: "SMD",
     name: "SMD film capacitor",
-    desc: "ฟิล์มพลาสติกสำหรับบัดกรีแบบติดผิว",
-    pkg: "SMD film",
+    desc: "ฟิล์มพลาสติกเรียงชั้นสำหรับบัดกรีแบบติดผิว",
+    pkg: "SMD stacked film",
     icon: "🟫",
-    shape: "chip",
+    shape: "film",
     mode: "blank",
   },
   {

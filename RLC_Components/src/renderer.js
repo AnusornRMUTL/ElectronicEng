@@ -10,15 +10,76 @@ const add = (a, b) => V(a.x + b.x, a.y + b.y, a.z + b.z),
   len = v => Math.hypot(v.x, v.y, v.z),
   unit = v => mul(v, 1 / (len(v) || 1)),
   vec3 = v => new THREE.Vector3(v.x, v.y, v.z);
-function mesh(geometry, color) {
-  const metal = /^#(?:b9|bf|c5|c6|c8|bd|ad|a8|b1|b4|b6|bb)/i.test(color);
+function mesh(geometry, color, opts = {}) {
+  const metal = opts.metal ?? /^#(?:b9|bf|c5|c6|c8|bd|ad|a8|b1|b4|b6|bb|cb|cf|d2|d4|d5|d8)/i.test(color);
   const material = new THREE.MeshStandardMaterial({
-    color, roughness: metal ? 0.38 : 0.68, metalness: metal ? 0.55 : 0.05,
+    color,
+    roughness: opts.roughness ?? (metal ? 0.32 : 0.62),
+    metalness: opts.metalness ?? (metal ? 0.65 : 0.06),
   });
   const object = new THREE.Mesh(geometry, material);
   componentGroup.add(object);
   scene.push(object);
   return object;
+}
+function texturedMesh(geometry, surface, opts = {}) {
+  const texture = new THREE.CanvasTexture(surface);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const material = new THREE.MeshStandardMaterial({
+    map: texture,
+    roughness: opts.roughness ?? 0.45,
+    metalness: opts.metalness ?? 0.12,
+    transparent: !!opts.transparent,
+    side: opts.doubleSide ? THREE.DoubleSide : THREE.FrontSide,
+    polygonOffset: !!opts.polygonOffset,
+    polygonOffsetFactor: opts.polygonOffset ? -1 : 0,
+    polygonOffsetUnits: opts.polygonOffset ? -1 : 0,
+  });
+  const object = new THREE.Mesh(geometry, material);
+  componentGroup.add(object);
+  scene.push(object);
+  return object;
+}
+function prismMesh(pts2D, yMin, yMax, color, opts = {}) {
+  // Convex 2D polygon in XZ plane extruded vertically from yMin to yMax (pure BufferGeometry)
+  const n = pts2D.length;
+  const pos = [];
+  const pushTri = (a, b, c) => {
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+  };
+  let cx = 0, cz = 0;
+  for (const [x, z] of pts2D) { cx += x; cz += z; }
+  cx /= n; cz /= n;
+  // Determine winding in XZ (signed area > 0 means CCW in XZ when viewed from +Y? Check cross product)
+  let area2 = 0;
+  for (let i = 0; i < n; i++) {
+    const [x1, z1] = pts2D[i], [x2, z2] = pts2D[(i + 1) % n];
+    area2 += x1 * z2 - x2 * z1;
+  }
+  const ordered = area2 < 0 ? pts2D : [...pts2D].reverse();
+  // With area2 < 0 (CW in X-right, Z-down = CCW viewed from +Y):
+  for (let i = 0; i < n; i++) {
+    const [x1, z1] = ordered[i], [x2, z2] = ordered[(i + 1) % n];
+    // Top cap (+Y normal)
+    pushTri([cx, yMax, cz], [x1, yMax, z1], [x2, yMax, z2]);
+    // Bottom cap (-Y normal)
+    pushTri([cx, yMin, cz], [x2, yMin, z2], [x1, yMin, z1]);
+    // Side quad (outward normal)
+    pushTri([x1, yMin, z1], [x2, yMin, z2], [x2, yMax, z2]);
+    pushTri([x1, yMin, z1], [x2, yMax, z2], [x1, yMax, z1]);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geometry.computeVertexNormals();
+  return mesh(geometry, color, opts);
+}
+function beveledRectPts(hw, hd, cut = 0.14) {
+  return [
+    [-hw + cut, -hd], [hw - cut, -hd],
+    [hw, -hd + cut], [hw, hd - cut],
+    [hw - cut, hd], [-hw + cut, hd],
+    [-hw, hd - cut], [-hw, -hd + cut],
+  ];
 }
 function box(x, y, z, w, h, d, color) {
   const object = mesh(new THREE.BoxGeometry(w, h, d), color);
@@ -174,6 +235,22 @@ function axial(isCoil = false, isMelf = false) {
 function chip() {
   let tiny = chosen.pkg === "0402",
     scale = tiny ? 0.7 : chosen.id === "r-chip1206" ? 1.15 : 1;
+  if (cat === "C") {
+    // Realistic MLCC proportions: thicker near-square ceramic cross-section with rounded metal end caps
+    const len = tiny ? 1.75 : 2.35;
+    const h = tiny ? 0.86 : 1.08;
+    const d = tiny ? 0.88 : 1.32;
+    const capW = tiny ? 0.36 : 0.46;
+    box(0, 0, 0, len - capW * 1.1, h, d, "#c7a274");
+    const capColor = "#c8d0d6";
+    // Slightly overhanging rounded nickel-tin end terminations
+    box(-(len / 2 - capW / 2), 0, 0, capW, h + 0.05, d + 0.05, capColor);
+    box(len / 2 - capW / 2, 0, 0, capW, h + 0.05, d + 0.05, capColor);
+    // Subtle dark nickel barrier transition rings
+    box(-(len / 2 - capW - 0.015), 0, 0, 0.03, h + 0.02, d + 0.02, "#9ca4ab");
+    box(len / 2 - capW - 0.015, 0, 0, 0.03, h + 0.02, d + 0.02, "#9ca4ab");
+    return;
+  }
   box(
     0,
     0,
@@ -181,7 +258,7 @@ function chip() {
     2.4 * scale,
     0.64 * scale,
     1.3 * scale,
-    cat === "C" ? "#d4bd96" : cat === "L" ? "#363d42" : "#272e39",
+    cat === "L" ? "#363d42" : "#272e39",
   );
   box(-1.08 * scale, 0, 0, 0.42 * scale, 0.69 * scale, 1.38 * scale, "#b9c2c8");
   box(1.08 * scale, 0, 0, 0.42 * scale, 0.69 * scale, 1.38 * scale, "#b9c2c8");
@@ -222,112 +299,316 @@ function power() {
 }
 function filmCap() {
   let smd = chosen.mount === "SMD";
-  box(
-    0,
-    0,
-    0,
-    2.45,
-    1.67,
-    1.02,
-    chosen.id === "c-film" ? "#d9ae3c" : "#a5a3a0",
-  );
-  if (!smd) {
-    wire(V(-0.77, -0.82, 0), V(-0.77, -2.08, 0), "#c6c8cc", 0.07);
-    wire(V(0.77, -0.82, 0), V(0.77, -2.08, 0), "#c6c8cc", 0.07);
-  } else {
-    box(-1.15, -0.42, 0, 0.38, 0.3, 1.05, "#c1c7cb");
-    box(1.15, -0.42, 0, 0.38, 0.3, 1.05, "#c1c7cb");
+  if (smd) {
+    // Realistic SMD stacked metallized PPS/PEN film capacitor (distinct from MLCC)
+    const w = 2.55, h = 1.05, d = 1.65;
+    // Layered amber/caramel stacked film core with visible lamination strata
+    const stratCanvas = document.createElement('canvas');
+    stratCanvas.width = 256;
+    stratCanvas.height = 128;
+    const sctx = stratCanvas.getContext('2d');
+    sctx.fillStyle = '#cf8c3e';
+    sctx.fillRect(0, 0, 256, 128);
+    for (let y = 10; y < 120; y += 9) {
+      sctx.fillStyle = (y % 18 === 0) ? 'rgba(255,232,185,0.22)' : 'rgba(92,48,14,0.18)';
+      sctx.fillRect(0, y, 256, 3);
+    }
+    const core = texturedMesh(new THREE.BoxGeometry(w - 0.56, h - 0.08, d), stratCanvas, { roughness: 0.46, metalness: 0.06 });
+    core.position.set(0, 0, 0);
+    // Protective matte amber top & bottom outer film jackets
+    box(0, h / 2 - 0.03, 0, w - 0.54, 0.07, d + 0.01, "#dda054");
+    box(0, -h / 2 + 0.03, 0, w - 0.54, 0.07, d + 0.01, "#b8742a");
+    // Matte metallized Schoopage end-spray terminations + bottom solder pads
+    for (const side of [-1, 1]) {
+      box(side * (w / 2 - 0.16), 0, 0, 0.32, h + 0.02, d + 0.03, "#b9c2c8");
+      box(side * (w / 2 - 0.24), -h / 2 - 0.03, 0, 0.48, 0.08, d - 0.08, "#cbd3d9");
+    }
+    return;
   }
-  textPlane(V(0, 0.15, 0.523), currentMark, 0.35, "#453a1b");
+  // THT Box Film Capacitor (WIMA / X2 Polypropylene Box style)
+  prismMesh(beveledRectPts(1.25, 0.54, 0.08), -0.82, 0.84, "#e3b838", { roughness: 0.44, metalness: 0.05 });
+  // Subtle recessed epoxy potting underside + 2 PCB standoff feet
+  box(0, -0.84, 0, 2.26, 0.05, 0.90, "#b78f24");
+  box(-1.05, -0.86, 0, 0.18, 0.08, 0.86, "#d3a82c");
+  box(1.05, -0.86, 0, 0.18, 0.08, 0.86, "#d3a82c");
+  wire(V(-0.82, -0.84, 0), V(-0.82, -2.10, 0), "#ccd2d8", 0.068);
+  wire(V(0.82, -0.84, 0), V(0.82, -2.10, 0), "#ccd2d8", 0.068);
+  textPlane(V(0, 0.10, 0.548), currentMark, 0.38, "#382e12");
+  textPlane(V(0, 0.848, 0), currentMark, 0.30, "#382e12", V(1, 0, 0), V(0, 0, -1));
 }
 function can(horizontal = false) {
   if (chosen.id === 'c-electro') return capacitorCAD('capacitor-aluminum', [0, 0, 5.3], 0.34, 2.05, '#fff7de');
-  if (chosen.id === 'c-axiale') return capacitorCAD('capacitor-axial', [7.5, 0, 3.25], 0.32, 2.85, '#352d13');
-  if (horizontal) {
-    wire(V(-2.6, 0, 0), V(-1.47, 0, 0), "#bfc7ce");
-    wire(V(1.47, 0, 0), V(2.6, 0, 0), "#bfc7ce");
-    cylinder(V(-1.52, 0, 0), V(1.52, 0, 0), 0.67, 0.67, "#294c6b", 26);
-    cylinder(V(-1.52, 0, 0), V(-1.4, 0, 0), 0.69, 0.69, "#bbc1c3");
-    cylinder(V(1.4, 0, 0), V(1.52, 0, 0), 0.69, 0.69, "#7a8b9b");
-    textPlane(V(0, 0.0, 0.683), currentMark, 0.3, "#ebf5ff");
+
+  if (horizontal || chosen.id === 'c-axiale') {
+    // Realistic Polarized Axial Aluminum Electrolytic Capacitor
+    // Left (-X) = Positive (+) with iconic crimp groove & black rubber end-seal
+    // Right (+X) = Negative (-) with bare aluminum can base & arrow stripe pointing toward (-)
+    const r = 0.68;
+    // Axial tinned leads
+    wire(V(-2.75, 0, 0), V(-1.60, 0, 0), "#cbd2d8", 0.058);
+    wire(V(1.60, 0, 0), V(2.75, 0, 0), "#cbd2d8", 0.058);
+    // Lead weld collars
+    cylinder(V(-1.64, 0, 0), V(-1.54, 0, 0), 0.16, 0.16, "#cfd6dc", 20);
+    cylinder(V(1.54, 0, 0), V(1.64, 0, 0), 0.16, 0.16, "#cfd6dc", 20);
+    // Positive (+, -X) black rubber bung seal & rolled aluminum end shoulder
+    cylinder(V(-1.58, 0, 0), V(-1.46, 0, 0), r - 0.12, r - 0.06, "#1f242b", 32);
+    cylinder(V(-1.52, 0, 0), V(-1.28, 0, 0), r - 0.02, r, "#1d588c", 36);
+    // Deep circumferential Positive (+) Crimp Groove (-1.28 to -1.04)
+    cylinder(V(-1.28, 0, 0), V(-1.16, 0, 0), r, r - 0.11, "#16426b", 36);
+    cylinder(V(-1.16, 0, 0), V(-1.04, 0, 0), r - 0.11, r, "#1d588c", 36);
+    // Negative (-, +X) bare aluminum bottom cap
+    cylinder(V(1.44, 0, 0), V(1.56, 0, 0), r - 0.01, r - 0.06, "#cfd6dc", 36);
+
+    // Main blue sleeve with wrapped CanvasTexture (Negative arrow stripe pointing +X + live value)
+    const sleeveLen = 2.48;
+    const sc = document.createElement('canvas');
+    sc.width = 1024;
+    sc.height = 512;
+    const ctx = sc.getContext('2d');
+    ctx.fillStyle = '#1b578c';
+    ctx.fillRect(0, 0, 1024, 512);
+    // On CylinderGeometry rotated z=-PI/2: local +Y -> +X (negative end, canvas y=0), local -Y -> -X (positive end, canvas y=512).
+    // Local +Z faces viewer when u=0 (x=0,1024). Draw silver '-' stripe near top-front (u ≈ 0.82) & text across front (u ≈ 0.02 / 0.5 -> rotate x cleanly!)
+    const stripeX = 330;
+    ctx.fillStyle = '#dce6f0';
+    ctx.fillRect(stripeX, 0, 96, 512);
+    ctx.fillStyle = '#12314d';
+    ctx.font = '900 44px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let yy = 75; yy <= 440; yy += 115) {
+      ctx.fillText('▲', stripeX + 48, yy - 24);
+      ctx.fillText('−', stripeX + 48, yy + 20);
+    }
+    // Live capacitance & voltage marking right next to the stripe on the front face
+    ctx.save();
+    ctx.translate(525, 256);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillStyle = '#f4f9ff';
+    ctx.font = '800 58px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(currentMark || '100 µF 16V', 0, 0);
+    ctx.restore();
+
+    const sleeveGeo = new THREE.CylinderGeometry(r + 0.004, r + 0.004, sleeveLen, 40, 1, true);
+    const sleeve = texturedMesh(sleeveGeo, sc, { roughness: 0.42, metalness: 0.14 });
+    sleeve.position.set(0.20, 0, 0);
+    sleeve.rotation.z = -Math.PI / 2;
+    // Rotate around X so u ≈ 0.48 (stripe at 0.35 + text at 0.51) faces front-top (+Z/+Y)
+    sleeve.rotation.x = Math.PI * 0.82;
+    labels.push({ pos: V(0.2, 0, r), text: currentMark, size: 0.3, color: '#f4f9ff', ax: V(1,0,0), ay: V(0,1,0) });
     return;
   }
-  let h = chosen.id === "c-super" ? 3.35 : 2.45,
-    r = chosen.id === "c-super" ? 0.78 : 0.82;
-  cylinder(
-    V(0, -h / 2, 0),
-    V(0, h / 2, 0),
-    r,
-    r,
-    chosen.id === "c-super" ? "#4e4b65" : "#334d67",
-    30,
-  );
-  cylinder(
-    V(0, h / 2 - 0.12, 0),
-    V(0, h / 2, 0),
-    r + 0.015,
-    r + 0.015,
-    "#adb4b7",
-    30,
-  );
-  cylinder(
-    V(0, -h / 2, 0),
-    V(0, -h / 2 + 0.09, 0),
-    r + 0.02,
-    r + 0.02,
-    "#242d36",
-    30,
-  );
-  if (chosen.mount === "THT") {
-    wire(V(-0.38, -h / 2, 0), V(-0.38, -h / 2 - 0.95, 0));
-    wire(V(0.38, -h / 2, 0), V(0.38, -h / 2 - 0.78, 0));
-  } else {
-    box(-0.65, -h / 2 - 0.08, 0, 0.55, 0.2, 0.55, "#bdc3c5");
-    box(0.65, -h / 2 - 0.08, 0, 0.55, 0.2, 0.55, "#bdc3c5");
+
+  if (chosen.id === 'c-smdalu') {
+    // Realistic V-Chip SMD Aluminum Electrolytic Capacitor
+    const r = 0.84;
+    // 1. Chamfered Black Plastic Base Plate (chamfered corners on +X positive side, square on -X negative side)
+    const b = 1.06, ch = 0.36;
+    const basePts = [
+      [-b, -b], [b - ch, -b], [b, -b + ch],
+      [b, b - ch], [b - ch, b], [-b, b],
+    ];
+    prismMesh(basePts, -1.22, -0.96, "#1b1f26", { roughness: 0.60, metalness: 0.06 });
+    // 2. Flat folded tinned SMD leads tucked under base and extending slightly past edges
+    box(-0.76, -1.24, 0, 0.82, 0.08, 0.44, "#cfd6dc");
+    box(0.76, -1.24, 0, 0.82, 0.08, 0.44, "#cfd6dc");
+    // 3. Bare brushed silver aluminum cylindrical can with lower crimp groove & top shoulder
+    cylinder(V(0, -0.96, 0), V(0, -0.82, 0), r, r, "#cfd6dc", 40);
+    cylinder(V(0, -0.82, 0), V(0, -0.73, 0), r, r - 0.07, "#aeb7be", 40);
+    cylinder(V(0, -0.73, 0), V(0, -0.64, 0), r - 0.07, r, "#cfd6dc", 40);
+    cylinder(V(0, -0.64, 0), V(0, 1.04, 0), r, r, "#d8dfe5", 40);
+    cylinder(V(0, 1.04, 0), V(0, 1.14, 0), r, r - 0.08, "#cfd6dc", 40);
+
+    // 4. Top Aluminum Lid (circular clipped PlaneGeometry rotated -PI/2 around X so left=-X, upright!)
+    const topC = document.createElement('canvas');
+    topC.width = 512;
+    topC.height = 512;
+    const tctx = topC.getContext('2d');
+    tctx.beginPath();
+    tctx.arc(256, 256, 250, 0, Math.PI * 2);
+    tctx.clip();
+    tctx.fillStyle = '#dae1e7';
+    tctx.fillRect(0, 0, 512, 512);
+    // Subtle concentric brushed aluminum rings
+    tctx.strokeStyle = 'rgba(255,255,255,0.25)';
+    tctx.lineWidth = 3;
+    for (let rr = 48; rr <= 230; rr += 32) {
+      tctx.beginPath();
+      tctx.arc(256, 256, rr, 0, Math.PI * 2);
+      tctx.stroke();
+    }
+    // Authentic Black Cathode (-) crescent bar on left (-X) side of top lid
+    tctx.fillStyle = '#151920';
+    tctx.fillRect(0, 0, 165, 512);
+    tctx.fillStyle = '#eef4fa';
+    tctx.font = '900 72px Arial, sans-serif';
+    tctx.textAlign = 'center';
+    tctx.textBaseline = 'middle';
+    tctx.fillText('−', 96, 256);
+    // Live capacitance & voltage split cleanly: line 1 = "100 µF", line 2 = "16V"
+    const rawMark = String(currentMark || '100 µF 16V').trim();
+    const vm = rawMark.match(/^(.+?)\s+(\d+(?:\.\d+)?V)$/i);
+    const line1 = vm ? vm[1] : rawMark;
+    const line2 = vm ? vm[2] : '';
+    tctx.fillStyle = '#12171e';
+    tctx.font = '800 68px Arial, sans-serif';
+    tctx.fillText(line1, 326, 212);
+    tctx.font = '800 60px Arial, sans-serif';
+    tctx.fillText(line2, 326, 298);
+
+    const lidD = (r - 0.082) * 2;
+    const lid = texturedMesh(new THREE.PlaneGeometry(lidD, lidD), topC, {
+      roughness: 0.30, metalness: 0.55, transparent: true, polygonOffset: true,
+    });
+    lid.rotation.x = -Math.PI / 2;
+    lid.position.set(0, 1.144, 0);
+    labels.push({ pos: V(0, 1.15, 0), text: currentMark, size: 0.3, color: '#12171e', ax: V(1,0,0), ay: V(0,0,-1) });
+    return;
   }
-  box(-r * 0.77, 0, r * 0.68, 0.23, h * 0.8, 0.06, "#8d9eab");
-  textPlane(
-    V(0.25, 0.17, r + 0.035),
-    currentMark,
-    0.27,
-    "#d9effa",
-    V(1, 0, 0),
-    V(0, 1, 0),
-  );
-  textPlane(V(-r * 0.73, 0, r * 0.83), "−", 0.45, "#eff5f6");
+
+  // Realistic Radial Supercapacitor (EDLC) — wrapped cylindrical sleeve, vent top, CORRECT lead lengths!
+  const h = 3.15, r = 0.80;
+  // Inner rubber base plug & exposed aluminum top rim
+  cylinder(V(0, -h / 2, 0), V(0, -h / 2 + 0.10, 0), r - 0.03, r, "#1d2229", 36);
+  cylinder(V(0, h / 2 - 0.14, 0), V(0, h / 2, 0), r, r - 0.04, "#d2d9df", 36);
+
+  // Top brushed aluminum safety-vent cap (etched Y-score lines)
+  const ventC = document.createElement('canvas');
+  ventC.width = 256;
+  ventC.height = 256;
+  const vctx = ventC.getContext('2d');
+  vctx.fillStyle = '#cfd6dc';
+  vctx.fillRect(0, 0, 256, 256);
+  vctx.strokeStyle = '#737d87';
+  vctx.lineWidth = 6;
+  for (let k = 0; k < 3; k++) {
+    const a = (k * 2 * Math.PI) / 3 - Math.PI / 2;
+    vctx.beginPath();
+    vctx.moveTo(128, 128);
+    vctx.lineTo(128 + Math.cos(a) * 98, 128 + Math.sin(a) * 98);
+    vctx.stroke();
+  }
+  const ventTop = texturedMesh(new THREE.CylinderGeometry(r - 0.045, r - 0.045, 0.02, 36), ventC, { roughness: 0.28, metalness: 0.72 });
+  ventTop.position.set(0, h / 2, 0);
+
+  // Wrapped Cylindrical Sleeve Texture:
+  // With rotation.y = Math.PI: u=0.5 faces +Z front, u=0.25 faces -X (left, directly above shorter '-' lead!)
+  const sc = document.createElement('canvas');
+  sc.width = 1024;
+  sc.height = 512;
+  const ctx = sc.getContext('2d');
+  ctx.fillStyle = '#252d44';
+  ctx.fillRect(0, 0, 1024, 512);
+  const grad = ctx.createLinearGradient(0, 0, 1024, 0);
+  grad.addColorStop(0, 'rgba(255,255,255,0.03)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.10)');
+  grad.addColorStop(1, 'rgba(0,0,0,0.08)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 512);
+  // Flush vertical silver cathode (-) stripe aligned directly above the shorter -X lead (u ≈ 0.31)
+  const sx = 285;
+  ctx.fillStyle = '#cfdbe6';
+  ctx.fillRect(sx, 0, 88, 512);
+  ctx.fillStyle = '#1b2436';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let yy = 78; yy <= 440; yy += 118) {
+    ctx.font = '900 54px Arial, sans-serif';
+    ctx.fillText('−', sx + 44, yy - 16);
+    ctx.font = '900 30px Arial, sans-serif';
+    ctx.fillText('▼', sx + 44, yy + 28);
+  }
+  // Crisp live EDLC value & voltage centered squarely on front-right (u ≈ 0.56)
+  ctx.fillStyle = '#eaf3fc';
+  ctx.font = '800 44px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('EDLC SUPERCAP', 585, 168);
+  ctx.fillStyle = '#7de6d5';
+  ctx.font = '800 58px Arial, sans-serif';
+  ctx.fillText(currentMark || '1 F 5.5V', 585, 268);
+  ctx.fillStyle = '#9bb3cc';
+  ctx.font = '700 34px Arial, sans-serif';
+  ctx.fillText('LOW ESR • POLARIZED', 585, 355);
+
+  const sleeve = texturedMesh(new THREE.CylinderGeometry(r + 0.004, r + 0.004, h - 0.20, 40, 1, true), sc, { roughness: 0.44, metalness: 0.14 });
+  sleeve.position.set(0, -0.02, 0);
+  sleeve.rotation.y = Math.PI;
+  labels.push({ pos: V(0, 0, r), text: currentMark, size: 0.3, color: '#eaf3fc', ax: V(1,0,0), ay: V(0,1,0) });
+
+  // CORRECT POLARITY LEAD LENGTHS: Left (-X, cathode '-' stripe) = SHORTER, Right (+X, anode '+') = LONGER!
+  wire(V(-0.36, -h / 2, 0), V(-0.36, -h / 2 - 0.82, 0), "#cbd2d8", 0.062);
+  wire(V(0.36, -h / 2, 0), V(0.36, -h / 2 - 1.24, 0), "#cbd2d8", 0.062);
 }
 function disc() {
   return capacitorCAD('capacitor-disc', [2.5, 0, 3.8], 0.46, 1.65, '#402717');
 }
 function drop() {
   if (chosen.id === 'c-tantalum') return capacitorCAD('capacitor-tantalum', [3.0, 0, 3.8], 0.25, 1.28, '#362416');
-  ellipsoid(
-    V(0, 0.1, 0),
-    0.94,
-    1.36,
-    0.45,
-    chosen.id === "c-tantalum" ? "#c17b44" : "#d79e47",
-    23,
-    17,
-  );
-  wire(V(-0.48, -0.9, 0), V(-0.48, -2.18, 0));
-  wire(V(0.48, -0.9, 0), V(0.48, -2.18, 0));
-  textPlane(V(0, 0.15, 0.48), currentMark, 0.27, "#482e26");
+  // Realistic Radial Dipped Multilayer Ceramic Capacitor (MLCC Radial)
+  const epoxy = "#e5b833";
+  prismMesh(beveledRectPts(0.92, 0.34, 0.24), -0.54, 0.60, epoxy, { roughness: 0.36, metalness: 0.04 });
+  ellipsoid(V(0, 0.06, 0), 1.00, 0.82, 0.44, epoxy, 28, 20);
+  // Glossy epoxy dip skirts clinging down the top of both leads
+  cylinder(V(-0.56, -0.52, 0), V(-0.62, -0.94, 0), 0.19, 0.095, epoxy, 16);
+  cylinder(V(0.56, -0.52, 0), V(0.62, -0.94, 0), 0.19, 0.095, epoxy, 16);
+  // Authentic kinked/formed THT radial leads
+  path([V(-0.62, -0.88, 0), V(-0.74, -1.16, 0), V(-0.58, -1.42, 0), V(-0.58, -2.18, 0)], "#cbd2d8", 0.056);
+  path([V(0.62, -0.88, 0), V(0.74, -1.16, 0), V(0.58, -1.42, 0), V(0.58, -2.18, 0)], "#cbd2d8", 0.056);
+  textPlane(V(0, 0.08, 0.452), currentMark, 0.34, "#2d2214");
 }
 function smdtant() {
-  box(
-    0,
-    0,
-    0,
-    2.6,
-    1.42,
-    1.55,
-    chosen.id === "c-polymer" ? "#776e69" : "#d1ab62",
-  );
-  box(-1.13, -0.42, 0, 0.34, 0.34, 1.58, "#a8afb1");
-  box(1.13, -0.42, 0, 0.34, 0.34, 1.58, "#a8afb1");
-  box(-0.93, 0.0, 0.79, 0.2, 1.2, 0.04, "#f4e5c0");
-  textPlane(V(0.13, 0, 0.812), currentMark, 0.34, "#332d26");
+  const isPoly = chosen.id === "c-polymer";
+  const bodyColor = isPoly ? "#242830" : "#e4b23c";
+  const lowerColor = isPoly ? "#1d2027" : "#d39f2b";
+  const w = isPoly ? 2.72 : 2.60;
+  const h = isPoly ? 0.94 : 1.18;
+  const d = isPoly ? 1.72 : 1.56;
+
+  // Beveled trapezoidal molded resin body (lower half + slightly narrower upper half around mold parting line)
+  prismMesh(beveledRectPts(w / 2, d / 2, 0.10), -h * 0.46, 0.04, lowerColor, { roughness: isPoly ? 0.54 : 0.44, metalness: 0.05 });
+  prismMesh(beveledRectPts(w / 2 - 0.07, d / 2 - 0.07, 0.10), 0.04, h * 0.50, bodyColor, { roughness: isPoly ? 0.50 : 0.40, metalness: 0.05 });
+
+  // Authentic folded L/J-lead tinned metal terminals wrapping down both ends and tucked underneath
+  for (const side of [-1, 1]) {
+    box(side * (w / 2 + 0.03), -h * 0.22, 0, 0.08, h * 0.56, d * 0.62, "#cfd6dc");
+    box(side * (w / 2 - 0.22), -h * 0.49, 0, 0.54, 0.08, d * 0.62, "#cfd6dc");
+  }
+
+  // TOP FACE (+Y) Marking & Anode (+) Polarity Bar (authentic PCB top-view readability!)
+  const tc = document.createElement('canvas');
+  tc.width = 512;
+  tc.height = 300;
+  const ctx = tc.getContext('2d');
+  ctx.fillStyle = bodyColor;
+  ctx.fillRect(0, 0, 512, 300);
+  // Anode (+) Polarity Stripe on left (-X) end of TOP face
+  ctx.fillStyle = isPoly ? '#e2e8f0' : '#8c4c14';
+  ctx.fillRect(24, 18, 72, 264);
+  ctx.fillStyle = isPoly ? '#1e242c' : '#fce8c0';
+  ctx.font = '900 56px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('+', 60, 150);
+
+  // Crisp capacitance & voltage laser/ink marking split cleanly: line 1 = "100 µF", line 2 = "16V"
+  const rawMark = String(currentMark || '10 µF 16V').trim();
+  const vm = rawMark.match(/^(.+?)\s+(\d+(?:\.\d+)?V)$/i);
+  const line1 = vm ? vm[1] : rawMark;
+  const line2 = vm ? vm[2] : '';
+  ctx.fillStyle = isPoly ? '#f1f5f9' : '#3a2410';
+  ctx.font = '800 72px Arial, sans-serif';
+  ctx.fillText(line1, 300, 110);
+  ctx.font = '800 62px Arial, sans-serif';
+  ctx.fillText(line2, 300, 204);
+
+  const topPlate = texturedMesh(new THREE.PlaneGeometry(w - 0.22, d - 0.22), tc, {
+    roughness: 0.42, metalness: 0.05, polygonOffset: true,
+  });
+  topPlate.rotation.x = -Math.PI / 2;
+  topPlate.position.set(0, h * 0.503, 0);
+  labels.push({ pos: V(0, h * 0.51, 0), text: currentMark, size: 0.32, color: isPoly ? '#f1f5f9' : '#3a2410', ax: V(1,0,0), ay: V(0,0,-1) });
 }
 function coil() {
   // KiCad 10 Fastron 07HCP: native top is Z=10.05 mm; overlay faces +Y in the viewer.
@@ -495,11 +776,42 @@ function trimmer() {
     libraryModel('trimmer-3296w', [-2.54,-2.435,5.3], 0.36, '#fff7de');
     return;
   }
-  box(0, 0, 0, 1.85, 1.1, 1.7, cat === "R" ? "#276c9c" : "#cfc9b0");
-  for (let x of [-0.52, 0.52]) wire(V(x, -0.55, 0), V(x, -1.65, 0));
-  cylinder(V(0, 0.55, 0), V(0, 0.66, 0), 0.55, 0.55, "#c3c8ca");
-  box(0, 0.67, 0, 1.0, 0.06, 0.14, "#585f63");
-  textPlane(V(0, 0.08, 0.86), currentMark, 0.26, cat === "R" ? "#e8f7fa" : "#332d26");
+  if (chosen.id === 'c-smtrim' || chosen.mount === 'SMD') {
+    // Realistic Low-Profile SMD Ceramic Trimmer Capacitor (Murata TZ03 / TZY2 style) — NO THT LEADS!
+    prismMesh(beveledRectPts(1.12, 0.98, 0.18), -0.34, 0.34, "#e6e1d3", { roughness: 0.42, metalness: 0.05 });
+    // Two wrap-around metallic SMD solder pads on left (-X) and right (+X)
+    for (const side of [-1, 1]) {
+      box(side * 1.15, -0.02, 0, 0.12, 0.68, 0.86, "#cbd3d9");
+      box(side * 0.95, -0.36, 0, 0.48, 0.08, 0.86, "#cbd3d9");
+    }
+    // Recessed color-coded stator ring + brushed silver rotor screw with flat screwdriver slot
+    cylinder(V(0, 0.33, 0), V(0, 0.38, 0), 0.68, 0.68, "#2a7cc0", 32);
+    cylinder(V(0, 0.38, 0), V(0, 0.45, 0), 0.54, 0.52, "#d5dce2", 32);
+    box(0, 0.455, 0, 0.86, 0.05, 0.13, "#3b434b");
+    box(0, 0.455, 0, 0.13, 0.05, 0.50, "#3b434b");
+    textPlane(V(0, 0.0, 0.992), currentMark, 0.22, "#2a2720");
+    return;
+  }
+  // Realistic THT Cylindrical D-Shaped Trimmer Capacitor (6mm Color-Coded Dielectric Body)
+  // Build D-shaped prism: circular back + flat front face (+Z)
+  const dPts = [];
+  const rad = 0.88;
+  for (let i = 0; i <= 18; i++) {
+    const a = -Math.PI * 0.28 + (i / 18) * (Math.PI * 1.56); // from front-right around back to front-left
+    dPts.push([Math.cos(a) * rad, -Math.sin(a) * rad]);
+  }
+  // White ceramic bottom stator base
+  prismMesh(dPts, -0.56, -0.36, "#e8e3d6", { roughness: 0.46, metalness: 0.04 });
+  // Classic trimmer-blue cylindrical D-housing
+  prismMesh(dPts, -0.36, 0.46, "#2a7cc0", { roughness: 0.40, metalness: 0.08 });
+  // Metallic rotor top cap with Phillips/cross screwdriver adjustment slot
+  cylinder(V(0, 0.46, 0), V(0, 0.58, 0), 0.62, 0.58, "#d4dbe1", 32);
+  box(0, 0.585, 0, 0.92, 0.06, 0.14, "#363e47");
+  box(0, 0.585, 0, 0.14, 0.06, 0.92, "#363e47");
+  // Two radial THT leads
+  for (let x of [-0.48, 0.48]) wire(V(x, -0.56, 0), V(x, -1.68, 0), "#cbd2d8", 0.062);
+  // Crisp marking on the flat front (+Z) face of the D-housing
+  textPlane(V(0, 0.05, 0.695), currentMark, 0.24, "#f0f7fc");
 }
 function buildScene() {
   disposeComponent();

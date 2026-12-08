@@ -241,13 +241,17 @@ function codeAndSteps() {
       `แรงดันพิกัดที่แสดง = ${voltage} V`,
       `สังเกตสัญลักษณ์ขั้ว (+/−) ถ้าเป็นชนิดมีขั้ว`,
     ];
-    if (["c-electro", "c-axiale", "c-smdalu"].includes(chosen.id))
+    if (["c-electro", "c-axiale", "c-smdalu", "c-super"].includes(chosen.id))
       warnings.push(
-        "Aluminum electrolytic โดยทั่วไปใช้แถบบนปลอกบ่งชี้ขั้วลบ (−)",
+        chosen.id === "c-smdalu"
+          ? "V-chip SMD electrolytic ใช้แถบสีดำบนฝาด้านบนบอกขั้วลบ (−) และฐานพลาสติกตัดมุมเฉียงบอกขั้วบวก (+)"
+          : chosen.id === "c-axiale"
+            ? "Axial electrolytic มีร่องบีบคอ (crimp groove) ฝั่งขั้วบวก (+) และแถบลูกศรชี้ไปฝั่งขั้วลบ (−)"
+            : "Electrolytic / Supercapacitor มีแถบขั้วลบ (−) ข้างกระป๋อง และขาขั้วบวก (+) จะยาวกว่าขาขั้วลบ (−)",
       );
     if (["c-tantsmd", "c-polymer"].includes(chosen.id))
       warnings.push(
-        "Tantalum molded ทั่วไปใช้แถบหรือเครื่องหมายด้านขั้วบวก (+) ต่างจาก aluminum electrolytic",
+        "SMD Tantalum / Polymer แบบหล่อตัวถังใช้แถบบนผิวด้านบนบ่งชี้ขั้วบวก (+) ซึ่งตรงข้ามกับ Aluminum Electrolytic ที่แถบบอกขั้วลบ (−)",
       );
   } else if (mode === "lprint") {
     code = lCode(val);
@@ -303,7 +307,6 @@ function codeAndSteps() {
     'c-tantalum': 'CP_Radial_Tantal_D5.0mm_P5.00mm',
     'c-electro': 'CP_Radial_D10.0mm_P2.50mm_P5.00mm',
     'c-disc': 'C_Disc_D7.0mm_W2.5mm_P5.00mm',
-    'c-axiale': 'C_Axial_L12.0mm_D6.5mm_P15.00mm_Horizontal',
   };
   if (capacitorModels[chosen.id]) {
     steps.push('รูปทรง KiCad 10: '+capacitorModels[chosen.id]+'.step');
@@ -312,6 +315,6 @@ function codeAndSteps() {
   if (chosen.id === 'c-tantalum')
     warnings.push('แถบสีเดิมของโมเดลไม่ได้ยืนยันขั้วในบทเรียนนี้ ก่อนต่อ tantalum ต้องตรวจเครื่องหมาย + และ datasheet ของชิ้นจริง');
   if (chosen.id === 'c-axiale')
-    warnings.push('ไฟล์ C_Axial ที่เลือกเป็นตัวถังทั่วไป ใช้แทนรูปร่าง axial เท่านั้น ไม่มีเครื่องหมายยืนยันขั้วของ electrolytic; ต้องตรวจขั้วจากชิ้นจริงและ datasheet');
+    steps.push('สังเกตร่องบีบคอ (Crimp groove) ฝั่งขั้วบวก (+) และแถบลูกศรชี้ไปฝั่งขั้วลบ (−)');
   return { code, subtitle, steps, swatches, warnings };
 }
